@@ -1,0 +1,43 @@
+# azure-pipelines.yml
+# Blocks the pipeline if any secret is detected in the repository.
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+      - feature/*
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+
+pool:
+  vmImage: 'windows-latest'
+
+steps:
+  - checkout: self
+    fetchDepth: 0   # full history needed for staged-file detection
+
+  - task: UseDotNet@2
+    displayName: 'Install .NET 8'
+    inputs:
+      packageType: sdk
+      version: '8.0.x'
+
+  - task: DotNetCoreCLI@2
+    displayName: 'Publish SecretScanner CLI'
+    inputs:
+      command: publish
+      publishWebProjects: false
+      projects: 'SecretScanner.CLI/SecretScanner.CLI.csproj'
+      arguments: '-c Release -r win-x64 --self-contained true -o $(Build.ArtifactStagingDirectory)/scanner'
+      zipAfterPublish: false
+
+  - script: |
+      $(Build.ArtifactStagingDirectory)/scanner/SecretScanner.CLI.exe --path $(Build.SourcesDirectory)
+    displayName: 'Run Secret Scanner'
+    failOnStderr: false
+    # Pipeline fails automatically when the CLI exits with code 1
